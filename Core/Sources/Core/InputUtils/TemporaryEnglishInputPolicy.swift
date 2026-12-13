@@ -6,8 +6,7 @@ import Foundation
 /// Enterで確定すると `Apple` になるようにする。確定・取り消しで日本語入力に戻る。
 public enum TemporaryEnglishInputPolicy {
     public static func shouldStart(
-        characters: String?,
-        modifierFlags: KeyEventCore.ModifierFlag,
+        event: KeyEventCore,
         inputLanguage: InputLanguage,
         inputState: InputState,
         isCompositionEmpty: Bool,
@@ -24,11 +23,11 @@ public enum TemporaryEnglishInputPolicy {
         case .default, .defaultAZIK, .custom:
             break
         }
-        guard modifierFlags == [.shift] else {
+        guard event.modifierFlags == [.shift] else {
             return false
         }
         // Shift+数字・記号はこれまでどおり日本語入力として扱う（例: Shift+1 は「！」）
-        guard let characters,
+        guard let characters = event.characters,
               characters.count == 1,
               let character = characters.first,
               character.isASCII,

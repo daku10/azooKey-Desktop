@@ -12,8 +12,12 @@ private func shouldStart(
     inputStyle: Config.InputStyle.Value = .default
 ) -> Bool {
     TemporaryEnglishInputPolicy.shouldStart(
-        characters: characters,
-        modifierFlags: modifierFlags,
+        event: KeyEventCore(
+            modifierFlags: modifierFlags,
+            characters: characters,
+            charactersIgnoringModifiers: characters?.lowercased(),
+            keyCode: 0
+        ),
         inputLanguage: inputLanguage,
         inputState: inputState,
         isCompositionEmpty: isCompositionEmpty,

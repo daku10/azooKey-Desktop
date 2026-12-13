@@ -326,8 +326,7 @@ class azooKeyMacInputController: IMKInputController, NSMenuItemValidation { // s
 
         // Shiftを押しながら英字を打って入力を始めたら、確定するまで英字のまま入力を続ける（macOS標準の日本語入力と同様）
         if TemporaryEnglishInputPolicy.shouldStart(
-            characters: event.characters,
-            modifierFlags: eventModifiers,
+            event: event.keyEventCore,
             inputLanguage: self.inputLanguage,
             inputState: self.inputState,
             isCompositionEmpty: self.segmentsManager.isEmpty,
