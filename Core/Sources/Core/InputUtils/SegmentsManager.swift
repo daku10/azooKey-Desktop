@@ -57,6 +57,10 @@ public final class SegmentsManager {
     private var composingText: ComposingText = ComposingText()
     private var lastInputStyle: InputStyle = .direct
 
+    /// 変換を行わず、入力した文字をそのまま未確定文字列として扱うか。
+    /// Shiftで始めた一時的な英字入力で、ライブ変換や候補・予測で入力した英字が置き換わらないようにする。
+    public var suppressesConversion = false
+
     private var liveConversionEnabled: Bool {
         Config.LiveConversion().value
     }
@@ -563,7 +567,7 @@ public final class SegmentsManager {
         }
         self.resetAdditionalCandidates()
         // 不要
-        if composingText.isEmpty {
+        if composingText.isEmpty || self.suppressesConversion {
             self.rawCandidates = nil
             self.withConverter { $0.stopComposition() }
             return
@@ -1084,7 +1088,7 @@ public final class SegmentsManager {
     @MainActor
     private func prepareTypoCorrection() {
         self.cancelTypoPreparation()
-        guard self.context.useZenzai, Config.DebugTypoCorrection().value,
+        guard self.context.useZenzai, Config.DebugTypoCorrection().value, !self.suppressesConversion,
               self.composingText.isAtEndIndex, !self.composingText.isEmpty else {
             return
         }

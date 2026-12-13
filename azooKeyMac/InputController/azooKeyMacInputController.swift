@@ -8,6 +8,13 @@ class azooKeyMacInputController: IMKInputController, NSMenuItemValidation { // s
     var segmentsManager: SegmentsManager
     private(set) var inputState: InputState = .none
     private var inputLanguage: InputLanguage = .japanese
+    /// Shiftを押しながら英字を打って始めた、一時的な英字入力の最中か。確定・取り消しで日本語入力に戻る
+    private var temporaryEnglishMode = false {
+        didSet {
+            // 一時的な英字入力では変換せず、打った英字をそのまま未確定文字列にする
+            self.segmentsManager.suppressesConversion = self.temporaryEnglishMode
+        }
+    }
     /// 入力先アプリに未確定文字列が残っているか。確定直後に空の setMarkedText を送らないために使う
     private var clientMarkedTextTracker = ClientMarkedTextTracker()
     var liveConversionEnabled: Bool {
@@ -213,6 +220,14 @@ class azooKeyMacInputController: IMKInputController, NSMenuItemValidation { // s
         let text = self.segmentsManager.commitMarkedText(inputState: self.inputState)
         if let client = sender as? IMKTextInput {
             self.insertTextToClient(text, client: client)
+            // Shiftで始めた一時的な英字入力は、確定したら日本語入力に戻す
+            if self.temporaryEnglishMode {
+                self.switchInputLanguage(.japanese, client: client)
+            }
+        } else if self.temporaryEnglishMode {
+            // 入力先が分からないときも、一時的な英字入力のまま残らないようにする
+            self.inputLanguage = .japanese
+            self.temporaryEnglishMode = false
         }
         self.inputState = .none
         self.refreshMarkedText()
@@ -245,6 +260,7 @@ class azooKeyMacInputController: IMKInputController, NSMenuItemValidation { // s
                 // 日本語モードへの切り替え
                 if self.inputLanguage == .english {
                     self.inputLanguage = .japanese
+                    self.temporaryEnglishMode = false
                     let (clientAction, clientActionCallback) = self.inputState.event(
                         eventCore: .init(modifierFlags: [], characters: nil, charactersIgnoringModifiers: nil, keyCode: 0x00),
                         userAction: .かな,
@@ -306,6 +322,18 @@ class azooKeyMacInputController: IMKInputController, NSMenuItemValidation { // s
            ) {
             self.insertTextToClient(text, client: client)
             return true
+        }
+
+        // Shiftを押しながら英字を打って入力を始めたら、確定するまで英字のまま入力を続ける（macOS標準の日本語入力と同様）
+        if TemporaryEnglishInputPolicy.shouldStart(
+            characters: event.characters,
+            modifierFlags: eventModifiers,
+            inputLanguage: self.inputLanguage,
+            inputState: self.inputState,
+            isCompositionEmpty: self.segmentsManager.isEmpty,
+            inputStyle: Config.InputStyle().value
+        ) {
+            self.switchInputLanguage(.english, client: client, temporary: true)
         }
 
         let userAction = UserAction.getUserAction(eventCore: event.keyEventCore, inputLanguage: inputLanguage)
@@ -376,7 +404,8 @@ class azooKeyMacInputController: IMKInputController, NSMenuItemValidation { // s
             inputLanguage: self.inputLanguage,
             liveConversionEnabled: Config.LiveConversion().value,
             enableDebugWindow: Config.DebugWindow().value,
-            enableSuggestion: aiBackendEnabled
+            enableSuggestion: aiBackendEnabled,
+            temporaryEnglishMode: self.temporaryEnglishMode
         )
         return handleClientAction(clientAction, clientActionCallback: clientActionCallback, client: client)
     }
@@ -560,11 +589,16 @@ class azooKeyMacInputController: IMKInputController, NSMenuItemValidation { // s
                 self.replaceSuggestionWindow.orderOut(nil)
             }
             if inputState == .none {
-                self.switchInputLanguage(self.inputLanguage, client: client)
+                // Shiftで始めた一時的な英字入力は、確定・取り消しで日本語入力に戻す
+                self.switchInputLanguage(self.temporaryEnglishMode ? .japanese : self.inputLanguage, client: client)
             }
             self.inputState = inputState
         case .basedOnBackspace(let ifIsEmpty, let ifIsNotEmpty), .basedOnSubmitCandidate(let ifIsEmpty, let ifIsNotEmpty):
             self.inputState = self.segmentsManager.isEmpty ? ifIsEmpty : ifIsNotEmpty
+            if self.inputState == .none && self.temporaryEnglishMode {
+                // 一時的な英字入力をすべて消したときも日本語入力に戻す
+                self.switchInputLanguage(.japanese, client: client)
+            }
         }
 
         self.refreshMarkedText()
@@ -573,8 +607,10 @@ class azooKeyMacInputController: IMKInputController, NSMenuItemValidation { // s
         return true
     }
 
-    @MainActor func switchInputLanguage(_ language: InputLanguage, client: IMKTextInput) {
+    /// - Parameter temporary: Shiftで始めた一時的な英字入力として英語に切り替えるか。それ以外の切り替えでは一時的な英字入力を終える
+    @MainActor func switchInputLanguage(_ language: InputLanguage, client: IMKTextInput, temporary: Bool = false) {
         self.inputLanguage = language
+        self.temporaryEnglishMode = language == .english && temporary
         client.overrideKeyboard(withKeyboardNamed: Config.KeyboardLayout().value.layoutIdentifier)
         switch language {
         case .english:

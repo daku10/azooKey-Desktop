@@ -18,7 +18,8 @@ public enum InputState: Sendable, Hashable {
         inputLanguage: InputLanguage,
         liveConversionEnabled: Bool,
         enableDebugWindow: Bool,
-        enableSuggestion: Bool
+        enableSuggestion: Bool,
+        temporaryEnglishMode: Bool = false
     ) -> (ClientAction, ClientActionCallback) {
         if event.modifierFlags.contains(.command) {
             return (.fallthrough, .fallthrough)
@@ -62,6 +63,10 @@ public enum InputState: Sendable, Hashable {
                 case .japanese:
                     return (.appendPieceToMarkedText(string), .transition(.composing))
                 case .english:
+                    if temporaryEnglishMode {
+                        // Shiftで始めた一時的な英字入力は、確定するまで未確定文字列として扱う
+                        return (.appendPieceToMarkedText(string), .transition(.composing))
+                    }
                     // 連結する
                     return (.insertWithoutMarkedText(string.inputString(preferIntention: true)), .fallthrough)
                 }
@@ -76,6 +81,9 @@ public enum InputState: Sendable, Hashable {
                 case .japanese:
                     return (.appendPieceToMarkedText([number.inputPiece]), .transition(.composing))
                 case .english:
+                    if temporaryEnglishMode {
+                        return (.appendPieceToMarkedText([number.inputPiece]), .transition(.composing))
+                    }
                     return (.insertWithoutMarkedText(number.inputString), .fallthrough)
                 }
             case .英数:
