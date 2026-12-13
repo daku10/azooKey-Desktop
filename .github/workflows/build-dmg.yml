@@ -58,6 +58,18 @@ jobs:
           mkdir -p build/app
           ditto build/archive.xcarchive/Products/Applications/azooKeyMac.app build/app/azooKeyMac.app
 
+      # 無署名のままだと署名上の識別子が実行ファイル名（azooKeyMac）になり、
+      # imklaunchagent に入力メソッドとしての登録を拒否されて文字を入力できない。
+      # アドホック署名して、識別子をバンドルID（dev.ensan.inputmethod.azooKeyMac）にそろえる
+      - name: Ad-hoc sign
+        run: |
+          set -euo pipefail
+          codesign --force --deep --sign - build/app/azooKeyMac.app
+          codesign --verify --deep --strict --verbose=2 build/app/azooKeyMac.app
+          identifier=$(codesign -dv build/app/azooKeyMac.app 2>&1 | sed -n 's/^Identifier=//p')
+          echo "Identifier: $identifier"
+          test "$identifier" = "dev.ensan.inputmethod.azooKeyMac"
+
       - name: Create DMG
         run: |
           set -euo pipefail
